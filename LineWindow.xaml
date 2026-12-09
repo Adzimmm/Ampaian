@@ -1,0 +1,137 @@
+<Window x:Class="Ampaian.LineWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Ampaian"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        Topmost="True" ShowInTaskbar="False" ShowActivated="False" ResizeMode="NoResize"
+        Height="200" Width="800" Left="0" Top="0"
+        KeyDown="Window_KeyDown" Deactivated="Window_Deactivated"
+        PreviewMouseWheel="Window_Wheel">
+
+    <Window.Resources>
+        <Style x:Key="RoundBtn" TargetType="Button">
+            <Setter Property="Width" Value="22"/>
+            <Setter Property="Height" Value="22"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+            <Setter Property="FontSize" Value="9"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Background" Value="#E6262626"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="b" CornerRadius="11" Background="{TemplateBinding Background}"
+                                BorderBrush="#80FFFFFF" BorderThickness="1">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="6" ShadowDepth="1" Direction="270" Opacity="0.5"/>
+                            </Border.Effect>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="b" Property="Background" Value="#FF3A7BFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <LinearGradientBrush x:Key="SilverPeg" StartPoint="0,0" EndPoint="1,0">
+            <GradientStop Color="#9C9C9C" Offset="0"/>
+            <GradientStop Color="#F4F4F4" Offset="0.45"/>
+            <GradientStop Color="#C8C8C8" Offset="0.7"/>
+            <GradientStop Color="#8A8A8A" Offset="1"/>
+        </LinearGradientBrush>
+        <LinearGradientBrush x:Key="RedPeg" StartPoint="0,0" EndPoint="1,0">
+            <GradientStop Color="#B8322A" Offset="0"/>
+            <GradientStop Color="#FF7A6E" Offset="0.45"/>
+            <GradientStop Color="#E0483D" Offset="0.7"/>
+            <GradientStop Color="#9E2720" Offset="1"/>
+        </LinearGradientBrush>
+
+        <!-- Rope passes through y=8 of this element; the peg is centred on x. -->
+        <DataTemplate x:Key="ItemTemplate">
+            <Grid x:Name="root" Background="Transparent" Cursor="Hand" ToolTip="{Binding FileName}"
+                  PreviewMouseLeftButtonDown="Item_MouseDown"
+                  PreviewMouseMove="Item_MouseMove"
+                  MouseRightButtonUp="Item_RightClick"
+                  MouseEnter="Item_MouseEnter">
+                <!-- Card -->
+                <Grid Margin="0,14,0,0" VerticalAlignment="Top"
+                      Width="{Binding DisplayWidth}" Height="{Binding DisplayHeight}">
+                    <Grid.Effect>
+                        <DropShadowEffect BlurRadius="18" ShadowDepth="6" Direction="270" Opacity="0.5"/>
+                    </Grid.Effect>
+                    <Border CornerRadius="10" Background="#FF2B2B2E"/>
+                    <Border CornerRadius="10">
+                        <Border.Background>
+                            <ImageBrush ImageSource="{Binding Thumb}" Stretch="UniformToFill"/>
+                        </Border.Background>
+                    </Border>
+                    <Border CornerRadius="10" BorderBrush="#73000000" BorderThickness="1"/>
+                    <Border CornerRadius="9" Margin="1" BorderBrush="#40FFFFFF" BorderThickness="1"/>
+                </Grid>
+                <!-- Clothes peg -->
+                <Grid x:Name="peg" Width="12" Height="26" HorizontalAlignment="Center" VerticalAlignment="Top">
+                    <Grid.Effect>
+                        <DropShadowEffect BlurRadius="4" ShadowDepth="1.5" Direction="270" Opacity="0.55"/>
+                    </Grid.Effect>
+                    <Border x:Name="pegBody" CornerRadius="3" Background="{StaticResource SilverPeg}"
+                            BorderBrush="#5A5A5A" BorderThickness="0.8"/>
+                    <Rectangle Height="1" Margin="2,0" VerticalAlignment="Top" Fill="#80000000" Canvas.Top="0">
+                        <Rectangle.RenderTransform>
+                            <TranslateTransform Y="11"/>
+                        </Rectangle.RenderTransform>
+                    </Rectangle>
+                    <Ellipse Width="4" Height="4" Fill="#70000000" VerticalAlignment="Top" Margin="0,6,0,0"/>
+                </Grid>
+                <!-- Hover buttons -->
+                <Button x:Name="pinBtn" Style="{StaticResource RoundBtn}" Content="&#xE718;"
+                        HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-9,4,0,0"
+                        Visibility="Hidden" Click="Pin_Click" ToolTip="Keep on line"/>
+                <Button x:Name="closeBtn" Style="{StaticResource RoundBtn}" Content="&#xE8BB;"
+                        HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,-9,0"
+                        Visibility="Hidden" Click="Discard_Click" ToolTip="Discard"/>
+            </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Pinned}" Value="True">
+                    <Setter TargetName="pegBody" Property="Background" Value="{StaticResource RedPeg}"/>
+                    <Setter TargetName="pegBody" Property="BorderBrush" Value="#6E1A15"/>
+                    <Setter TargetName="pinBtn" Property="ToolTip" Value="Unpin"/>
+                </DataTrigger>
+                <Trigger SourceName="root" Property="IsMouseOver" Value="True">
+                    <Setter TargetName="closeBtn" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="pinBtn" Property="Visibility" Value="Visible"/>
+                </Trigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid x:Name="Root">
+        <Grid.RenderTransform>
+            <TranslateTransform x:Name="Slide"/>
+        </Grid.RenderTransform>
+
+        <!-- Rope: a dark shadow under a light cord, so it reads on light and dark backgrounds -->
+        <Path x:Name="RopeShadow" Stroke="#59000000" StrokeThickness="3" StrokeLineJoin="Round"
+              StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+            <Path.RenderTransform>
+                <TranslateTransform Y="1.5"/>
+            </Path.RenderTransform>
+        </Path>
+        <Path x:Name="Rope" Stroke="#F2F4F4F4" StrokeThickness="1.7" StrokeLineJoin="Round"
+              StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+
+        <Border x:Name="EmptyHint" HorizontalAlignment="Center" VerticalAlignment="Top"
+                CornerRadius="14" Background="#CC1E1E20" Padding="14,6" BorderBrush="#33FFFFFF" BorderThickness="1">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="12" ShadowDepth="3" Direction="270" Opacity="0.4"/>
+            </Border.Effect>
+            <TextBlock Text="The line is empty. Take a screenshot (Win+Shift+S) and it will hang here."
+                       FontSize="12.5" Foreground="#E6FFFFFF"/>
+        </Border>
+
+        <Canvas x:Name="Stage" ClipToBounds="False"/>
+    </Grid>
+</Window>

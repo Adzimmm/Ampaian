@@ -1,0 +1,6 @@
+bin/
+obj/
+build/out/
+build/node_modules/
+dist/
+.DS_Store

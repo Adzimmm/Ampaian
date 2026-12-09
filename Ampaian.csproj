@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AssemblyName>Ampaian</AssemblyName>
+    <RootNamespace>Ampaian</RootNamespace>
+    <Version>3.0.3</Version>
+    <Product>Ampaian</Product>
+    <Company>Adzim</Company>
+    <Authors>Adzim</Authors>
+    <Copyright>© 2026 Adzim</Copyright>
+    <AssemblyTitle>Ampaian</AssemblyTitle>
+    <ApplicationIcon>Assets\ampaian.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <DebugType>embedded</DebugType>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <NoWarn>WFO0003;NETSDK1074</NoWarn>
+  </PropertyGroup>
+
+  <!-- Portable single .exe: dotnet publish -c Release -p:Portable=true -->
+  <PropertyGroup Condition="'$(Portable)' == 'true'">
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\ampaian.ico" />
+    <Resource Include="Assets\ampaian.png" />
+    <Resource Include="Assets\sounds\*.wav" />
+    <None Remove="build\**;installer\**;dist\**" />
+    <Compile Remove="build\**;installer\**;dist\**" />
+  </ItemGroup>
+
+  <!-- Off Windows the SDK can't put the icon into the .exe: patch the apphost before it is copied/bundled. -->
+  <Target Name="PatchAppHostIcon" AfterTargets="_CreateAppHost" Condition="'$(OS)' != 'Windows_NT' And Exists('$(AppHostIntermediatePath)')">
+    <Exec Command="node &quot;$(MSBuildProjectDirectory)/build/patch-exe.mjs&quot; &quot;$(AppHostIntermediatePath)&quot; &quot;$(MSBuildProjectDirectory)/Assets/ampaian.ico&quot; $(Version)" />
+  </Target>
+</Project>
