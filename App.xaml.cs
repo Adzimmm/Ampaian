@@ -27,7 +27,7 @@ namespace Ampaian
         public string ScreenshotsFolder { get; private set; } = "";
         public string HotKeyText => string.IsNullOrWhiteSpace(Settings.HotKey) ? "" : Settings.HotKey;
 
-        public static string Version => "3.0.3";
+        public static string Version => "3.0.4";
 
         Mutex? singleInstance;
         EventWaitHandle? showSignal;

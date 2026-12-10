@@ -45,6 +45,7 @@ namespace Ampaian
         DateTime keepUntil = DateTime.MinValue;
         DateTime dwellStart = DateTime.MinValue;
         bool hoverArmed = true;
+        DateTime emptySince = DateTime.MinValue;
         Native.POINT dwellPoint;
 
         // Cord physics
@@ -118,6 +119,13 @@ namespace Ampaian
             }
             foreach (var v in views.Values) v.Omega += (Rng.NextDouble() - 0.5) * 0.8;
             EmptyHint.Visibility = app.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            // Last card taken down while the line was opened by hover: let the cards fall, then go up.
+            if (app.Items.Count == 0 && shown && !sticky)
+            {
+                var t = DateTime.Now.AddMilliseconds(900);
+                keepUntil = t;
+                emptySince = t;
+            }
             if (shown) StartRendering();
         }
 
@@ -262,6 +270,7 @@ namespace Ampaian
 
         public void Reveal(TimeSpan keep)
         {
+            emptySince = DateTime.MinValue;   // something new hung: normal hover rules again
             var until = DateTime.Now + keep;
             if (until > keepUntil) keepUntil = until;
             if (shown) return;
@@ -305,12 +314,13 @@ namespace Ampaian
             {
                 // Stay down while the pointer is anywhere over the line's area (the transparent
                 // parts too), then go up shortly after it leaves.
-                if ((havePos && PointerOverLine(p)) || IsMouseOver || dragging || menuOpen)
+                bool emptyNow = app.Items.Count == 0 && !sticky && emptySince != DateTime.MinValue;
+                if (!emptyNow && ((havePos && PointerOverLine(p)) || IsMouseOver || dragging || menuOpen))
                 {
                     var t = now.AddMilliseconds(450);
                     if (t > keepUntil) keepUntil = t;
                 }
-                if (!sticky && now > keepUntil) Conceal();
+                if (!sticky && now > keepUntil) { emptySince = DateTime.MinValue; Conceal(); }
                 return;
             }
 
@@ -320,7 +330,8 @@ namespace Ampaian
             var r = screen.Bounds;
             // One reveal per visit: the pointer must leave the top edge before it can trigger again.
             if (p.Y > r.Top + 60) hoverArmed = true;
-            if (!app.Settings.ShowOnHover || !hoverArmed) return;
+            // Nothing hanging: hovering the top edge does nothing (shortcut and tray still open it).
+            if (!app.Settings.ShowOnHover || !hoverArmed || app.Items.Count == 0) return;
             // Rest the pointer on the top edge of the main screen (away from the corners,
             // where maximised windows keep their window buttons).
             bool atEdge = p.Y <= r.Top + 2 && p.X >= r.Left + 80 && p.X <= r.Right - 160;
