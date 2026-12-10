@@ -1,22 +1,34 @@
-# Ampaian 3.0
+# Ampaian
 
 Screenshots and copied images, hung on a line at the top of your screen until you need them.
 For Windows 10/11. Developed by Adzim.
 
-## Downloads (`dist/`)
+## Download
+
+**[⬇ Download the latest version](https://github.com/Adzimmm/Ampaian/releases/latest)**
+
+On the release page, open **Assets** and pick one:
+
 | File | For |
 |---|---|
-| `Ampaian-Setup-3.0.0.exe` | **Installer (recommended).** Choose the app folder and the image folder. Uninstall from Settings > Apps. No admin needed. |
-| `Ampaian-3.0.0-portable.exe` | One file, no install. Run it from anywhere. |
+| `Ampaian-Setup-<version>.exe` | **Installer (recommended).** Choose the app folder and the image folder. Uninstall from Settings > Apps. No admin needed. |
+| `Ampaian-<version>-portable.exe` | One file, no install. Run it from anywhere. |
 
-Windows SmartScreen will warn because the files aren't code-signed: **More info → Run anyway**.
+Windows 10/11, 64-bit.
+
+### "Windows protected your PC"
+The files aren't code-signed yet, so Windows SmartScreen shows a blue warning the first time:
+1. Click **More info**.
+2. Click **Run anyway**.
+
+Your browser may also say the file isn't commonly downloaded: choose **Keep**.
 
 ## Using it
 | To | Do |
 |---|---|
-| Show / hide the line | `Ctrl+Alt+P`, click the tray icon, or rest the pointer on the top edge of the main screen |
-| Hang an image | `Win+Shift+S`, `Win+PrtScn`, or copy any image |
-| Use an image | Drag it anywhere: the card comes off the line and follows the pointer |
+| Show / hide the line | `Ctrl+Alt+P`, click the tray icon, or rest the pointer on the top edge of the main screen (only when something is hanging) |
+| Hang an image | `Win+Shift+S`, `Win+PrtScn`, right-click → Copy image, or copy image files in File Explorer |
+| Use an image | Drag it anywhere: the card comes off the line and follows the pointer (a pinned card stays and you drag a copy) |
 | Open | Double-click |
 | Keep on line | Pin button (the peg turns red) |
 | Discard | ✕ button (goes to the Recycle Bin) |
@@ -27,7 +39,8 @@ Windows SmartScreen will warn because the files aren't code-signed: **More info 
 - **Storage**: the folder copied images and moved screenshots are saved to.
 - **Shortcut**: click it, press a new combination. Esc cancels, Backspace removes it.
 - **What hangs**: copied images, Windows screenshots, moving screenshots into your folder, extra watched folders.
-- **Behaviour**: size, top-edge hover, show on new image, sounds, open at sign-in.
+- **Behaviour**: size, top-edge hover, show on new image, open at sign-in.
+- **Sounds**: turn sounds on or off, preview each one, or use your own .wav/.mp3.
 - **Uninstall…** (installed version only).
 
 ## Where things live
