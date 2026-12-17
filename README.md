@@ -28,24 +28,31 @@ Your browser may also say the file isn't commonly downloaded: choose **Keep**.
 |---|---|
 | Show / hide the line | `Ctrl+Alt+P`, click the tray icon, or rest the pointer on the top edge of the main screen (only when something is hanging) |
 | Hang an image | `Win+Shift+S`, `Win+PrtScn`, right-click → Copy image, or copy image files in File Explorer |
-| Use an image | Drag it anywhere: the card comes off the line and follows the pointer (a pinned card stays and you drag a copy) |
-| Open | Double-click |
+| Hang text or a link | Turn on **Copied text** / **Copied links** in Settings (or tray → Hang what you copy), then copy it |
+| Hang any file | Right-click it in File Explorer → **Send to → Hang on Ampaian** (installed version) |
+| Use a card | Drag it anywhere: the card comes off the line and follows the pointer (a pinned card stays and you drag a copy) |
+| Pick several | Ctrl-click or Shift-click cards, then drag them together or right-click. `Ctrl+A` picks all |
+| Search | Open the line with the shortcut and just start typing (or `Ctrl+F`) |
+| Look closer | Hover a card (it zooms), press `Space` or right-click → Quick Look. Actual Size shows every pixel |
+| Open | Double-click, or `Enter` |
 | Keep on line | Pin button (the peg turns red) |
-| Discard | ✕ button (goes to the Recycle Bin) |
+| Discard | ✕ button (images go to the Recycle Bin) |
+| Undo a take down | `Ctrl+Z`, or tray → Hang back / Hang everything back |
 | More | Right-click a card |
 | Settings | Double-click the tray icon, or tray menu → Settings… |
 
 ## Settings panel
 - **Storage**: the folder copied images and moved screenshots are saved to.
 - **Shortcut**: click it, press a new combination. Esc cancels, Backspace removes it.
-- **What hangs**: copied images, Windows screenshots, moving screenshots into your folder, extra watched folders.
-- **Behaviour**: size, top-edge hover, show on new image, open at sign-in.
+- **What hangs**: copied images, text and links, Windows screenshots (and copying each one to the clipboard), moving screenshots into your folder, extra watched folders.
+- **Behaviour**: size, where on the top edge the line comes down (whole edge, middle, small middle, a corner, or nowhere) and how long to wait, zoom on hover, show on new card, how many cards the line keeps (1 to 100) and what happens to the oldest when it's full, open at sign-in.
 - **Sounds**: turn sounds on or off, preview each one, or use your own .wav/.mp3.
 - **Uninstall…** (installed version only).
 
 ## Where things live
 - App: chosen in the installer (default `%LocalAppData%\Programs\Ampaian`)
 - Images: chosen in the installer (default `Pictures\Ampaian`). Uninstalling never deletes them.
+- Copied text and links: `%AppData%\Ampaian\Notes` (removed when you discard them)
 - Settings: `%AppData%\Ampaian\settings.json`. Log for bug reports: `%AppData%\Ampaian\log.txt`
 
 ## Building (macOS or Linux)
@@ -61,6 +68,8 @@ Off Windows the .NET SDK can't put the icon into the .exe, so `build/patch-exe.m
 - `Watchers.cs` – folder watcher and clipboard watcher.
 - `LineWindow.xaml(.cs)` – the line: cord physics, swinging cards, drag off, menus.
 - `DragGhost.cs` – the card that follows the pointer while dragging.
+- `Notes.cs` – copied text and links: saved as small files and drawn as cards.
+- `Preview.cs` – the Quick Look window.
 - `SettingsWindow.xaml(.cs)` – the settings panel.
 - `Tray.cs` – tray icon and menu.
 - `installer/Ampaian.nsi` – installer and uninstaller.

@@ -5,7 +5,7 @@
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False" ResizeMode="NoResize"
         Height="200" Width="800" Left="0" Top="0"
-        KeyDown="Window_KeyDown" Deactivated="Window_Deactivated"
+        KeyDown="Window_KeyDown" Deactivated="Window_Deactivated" TextInput="Window_TextInput"
         PreviewMouseWheel="Window_Wheel">
 
     <Window.Resources>
@@ -52,11 +52,11 @@
 
         <!-- Rope passes through y=8 of this element; the peg is centred on x. -->
         <DataTemplate x:Key="ItemTemplate">
-            <Grid x:Name="root" Background="Transparent" Cursor="Hand" ToolTip="{Binding FileName}"
+            <Grid x:Name="root" Background="Transparent" Cursor="Hand" ToolTip="{Binding Title}"
                   PreviewMouseLeftButtonDown="Item_MouseDown"
                   PreviewMouseMove="Item_MouseMove"
                   MouseRightButtonUp="Item_RightClick"
-                  MouseEnter="Item_MouseEnter">
+                  MouseEnter="Item_MouseEnter" MouseLeave="Item_MouseLeave">
                 <!-- Card -->
                 <Grid Margin="0,14,0,0" VerticalAlignment="Top"
                       Width="{Binding DisplayWidth}" Height="{Binding DisplayHeight}">
@@ -71,6 +71,15 @@
                     </Border>
                     <Border CornerRadius="10" BorderBrush="#73000000" BorderThickness="1"/>
                     <Border CornerRadius="9" Margin="1" BorderBrush="#40FFFFFF" BorderThickness="1"/>
+                    <!-- Selection ring -->
+                    <Border x:Name="selRing" CornerRadius="12" Margin="-4" BorderBrush="#FF6E5BFF" BorderThickness="3"
+                            Visibility="Collapsed"/>
+                    <Border x:Name="selTick" Width="22" Height="22" CornerRadius="11" Background="#FF6E5BFF"
+                            HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,6,6"
+                            BorderBrush="White" BorderThickness="1.5" Visibility="Collapsed">
+                        <TextBlock Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" FontSize="10" Foreground="White"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
                 </Grid>
                 <!-- Clothes peg -->
                 <Grid x:Name="peg" Width="12" Height="26" HorizontalAlignment="Center" VerticalAlignment="Top">
@@ -99,6 +108,10 @@
                     <Setter TargetName="pegBody" Property="Background" Value="{StaticResource RedPeg}"/>
                     <Setter TargetName="pegBody" Property="BorderBrush" Value="#6E1A15"/>
                     <Setter TargetName="pinBtn" Property="ToolTip" Value="Unpin"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Selected}" Value="True">
+                    <Setter TargetName="selRing" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="selTick" Property="Visibility" Value="Visible"/>
                 </DataTrigger>
                 <Trigger SourceName="root" Property="IsMouseOver" Value="True">
                     <Setter TargetName="closeBtn" Property="Visibility" Value="Visible"/>
@@ -131,6 +144,38 @@
             <TextBlock Text="The line is empty. Take a screenshot (Win+Shift+S) and it will hang here."
                        FontSize="12.5" Foreground="#E6FFFFFF"/>
         </Border>
+
+        <!-- Bottom bar: search box and the selection count -->
+        <StackPanel x:Name="BottomBar" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                    Margin="0,0,0,8">
+            <Border x:Name="SearchBox" CornerRadius="16" Background="#F21E1E22" BorderBrush="#40FFFFFF" BorderThickness="1"
+                    Padding="12,5,8,5" Visibility="Collapsed" Margin="0,0,8,0">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="12" ShadowDepth="3" Direction="270" Opacity="0.45"/>
+                </Border.Effect>
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="&#xE721;" FontFamily="Segoe MDL2 Assets" FontSize="12" Foreground="#B0FFFFFF"
+                               VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <Grid Width="220">
+                        <TextBlock x:Name="SearchPlaceholder" Text="Search the line" Foreground="#70FFFFFF" FontSize="13"
+                                   VerticalAlignment="Center" IsHitTestVisible="False"/>
+                        <TextBox x:Name="SearchText" Background="Transparent" BorderThickness="0" Foreground="White"
+                                 CaretBrush="White" FontSize="13" VerticalAlignment="Center"
+                                 TextChanged="Search_Changed" PreviewKeyDown="Search_KeyDown"/>
+                    </Grid>
+                    <TextBlock x:Name="SearchCount" Foreground="#90FFFFFF" FontSize="12" VerticalAlignment="Center"
+                               Margin="8,0,4,0"/>
+                </StackPanel>
+            </Border>
+            <Border x:Name="SelectionPill" CornerRadius="16" Background="#FF6E5BFF" Padding="12,6"
+                    Visibility="Collapsed" Cursor="Hand" MouseLeftButtonUp="SelectionPill_Click"
+                    ToolTip="Click to clear the selection">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="12" ShadowDepth="3" Direction="270" Opacity="0.45"/>
+                </Border.Effect>
+                <TextBlock x:Name="SelectionText" Foreground="White" FontSize="12.5" FontWeight="SemiBold"/>
+            </Border>
+        </StackPanel>
 
         <Canvas x:Name="Stage" ClipToBounds="False"/>
     </Grid>

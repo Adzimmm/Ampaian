@@ -26,9 +26,17 @@ namespace Ampaian
             FolderList.ItemsSource = folders;
 
             HangCopied.IsChecked = s.HangCopiedImages;
+            HangText.IsChecked = s.HangCopiedText;
+            HangLinks.IsChecked = s.HangCopiedLinks;
+            CopyScreenshots.IsChecked = s.CopyScreenshots;
+            ZoomOnHover.IsChecked = s.ZoomOnHover;
+            DelayShort.IsChecked = s.HoverDelay == HoverDelay.Short;
+            DelayMedium.IsChecked = s.HoverDelay == HoverDelay.Medium;
+            DelayLong.IsChecked = s.HoverDelay == HoverDelay.Long;
+            DelayVeryLong.IsChecked = s.HoverDelay == HoverDelay.VeryLong;
+            RefreshChoices();
             WatchScreenshots.IsChecked = s.WatchScreenshots;
             MoveScreenshots.IsChecked = s.MoveScreenshotsIn;
-            ShowOnHover.IsChecked = s.ShowOnHover;
             ShowOnNew.IsChecked = s.ShowOnNew;
             Sounds.IsChecked = s.Sounds;
             OpenAtLogin.IsChecked = app.StartsAtLogin;
@@ -58,6 +66,7 @@ namespace Ampaian
         {
             NoFoldersText.Visibility = folders.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             MoveScreenshots.IsEnabled = WatchScreenshots.IsChecked == true;
+            CopyScreenshots.IsEnabled = WatchScreenshots.IsChecked == true;
         }
 
         // ---------- Window chrome ----------
@@ -98,7 +107,10 @@ namespace Ampaian
             s.HangCopiedImages = HangCopied.IsChecked == true;
             s.WatchScreenshots = WatchScreenshots.IsChecked == true;
             s.MoveScreenshotsIn = MoveScreenshots.IsChecked == true;
-            s.ShowOnHover = ShowOnHover.IsChecked == true;
+            s.HangCopiedText = HangText.IsChecked == true;
+            s.HangCopiedLinks = HangLinks.IsChecked == true;
+            s.CopyScreenshots = CopyScreenshots.IsChecked == true;
+            s.ZoomOnHover = ZoomOnHover.IsChecked == true;
             s.ShowOnNew = ShowOnNew.IsChecked == true;
             s.Sounds = Sounds.IsChecked == true;
             RefreshFolders();
@@ -118,6 +130,85 @@ namespace Ampaian
                               : LineSize.Medium;
             app.ApplySettings();
         }
+
+        // ---------- Hover area, delay, line limits ----------
+
+        static readonly (HoverArea Value, string Text)[] Areas =
+        {
+            (HoverArea.WholeEdge, "Whole top edge"),
+            (HoverArea.Middle, "Middle of the top edge"),
+            (HoverArea.SmallMiddle, "Small middle part"),
+            (HoverArea.TopLeftCorner, "Top left corner"),
+            (HoverArea.TopRightCorner, "Top right corner"),
+            (HoverArea.Nowhere, "Nowhere (shortcut only)"),
+        };
+
+        static readonly (FullAction Value, string Text)[] FullActions =
+        {
+            (FullAction.LeaveInFolder, "Leave the oldest in its folder"),
+            (FullAction.RecycleOldest, "Move the oldest to the Recycle Bin"),
+        };
+
+        void RefreshChoices()
+        {
+            var s = app.Settings;
+            HoverAreaBtn.Content = Chevron(Areas.First(a => a.Value == s.HoverArea).Text);
+            WhenFullBtn.Content = Chevron(FullActions.First(a => a.Value == s.WhenFull).Text);
+            MaxItemsText.Text = s.MaxItems.ToString();
+            foreach (var r in new[] { DelayShort, DelayMedium, DelayLong, DelayVeryLong })
+                r.IsEnabled = s.HoverArea != HoverArea.Nowhere;
+        }
+
+        static StackPanel Chevron(string text) => new()
+        {
+            Orientation = Orientation.Horizontal,
+            Children =
+            {
+                new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center },
+                new TextBlock { Text = "\uE70D", FontFamily = new FontFamily("Segoe MDL2 Assets"), FontSize = 9,
+                                Margin = new Thickness(8, 1, 0, 0), VerticalAlignment = VerticalAlignment.Center, Opacity = 0.7 }
+            }
+        };
+
+        /// <summary>A small dark menu of choices under a button, with the current one ticked.</summary>
+        void ShowChoices<T>(Button owner, (T Value, string Text)[] choices, T current, Action<T> pick)
+        {
+            var cm = new ContextMenu { PlacementTarget = owner, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+            foreach (var (value, text) in choices)
+            {
+                var mi = new MenuItem { Header = text, IsCheckable = true, IsChecked = Equals(value, current) };
+                mi.Click += (_, _) => { pick(value); RefreshChoices(); app.ApplySettings(); };
+                cm.Items.Add(mi);
+            }
+            cm.IsOpen = true;
+        }
+
+        void HoverArea_Click(object sender, RoutedEventArgs e) =>
+            ShowChoices(HoverAreaBtn, Areas, app.Settings.HoverArea, v => app.Settings.HoverArea = v);
+
+        void WhenFull_Click(object sender, RoutedEventArgs e) =>
+            ShowChoices(WhenFullBtn, FullActions, app.Settings.WhenFull, v => app.Settings.WhenFull = v);
+
+        void Delay_Click(object sender, RoutedEventArgs e)
+        {
+            app.Settings.HoverDelay = DelayShort.IsChecked == true ? HoverDelay.Short
+                                    : DelayLong.IsChecked == true ? HoverDelay.Long
+                                    : DelayVeryLong.IsChecked == true ? HoverDelay.VeryLong
+                                    : HoverDelay.Medium;
+            app.ApplySettings();
+        }
+
+        void ChangeMax(int direction)
+        {
+            int n = app.Settings.MaxItems;
+            int step = (direction > 0 ? n >= 10 : n > 10) ? 5 : 1;
+            app.Settings.MaxItems = Math.Clamp(n + direction * step, 1, 100);
+            RefreshChoices();
+            app.ApplySettings();
+        }
+
+        void MaxLess_Click(object sender, RoutedEventArgs e) => ChangeMax(-1);
+        void MaxMore_Click(object sender, RoutedEventArgs e) => ChangeMax(1);
 
         // ---------- Watched folders ----------
 

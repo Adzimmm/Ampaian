@@ -7,7 +7,7 @@ using System.Windows.Media.Imaging;
 
 namespace Ampaian
 {
-    /// <summary>One image hanging on the line.</summary>
+    /// <summary>One card hanging on the line: an image, a text note or a link.</summary>
     public sealed class LineItem : INotifyPropertyChanged
     {
         static readonly Random Rng = new();
@@ -19,10 +19,40 @@ namespace Ampaian
         {
             Path = path;
             Tilt = Rng.NextDouble() * 4 - 2;
+            Kind = Notes.KindOf(path);
+            if (Kind == ItemKind.Text) NoteText = Notes.ReadText(path);
+            else if (Kind == ItemKind.Link) Url = Notes.ReadLink(path);
         }
 
         public string Path { get; }
+        public ItemKind Kind { get; }
+        public bool IsNote => Kind != ItemKind.Image;
+        /// <summary>The copied text, for text notes.</summary>
+        public string NoteText { get; } = "";
+        /// <summary>The address, for links.</summary>
+        public Uri? Url { get; }
         public string FileName => System.IO.Path.GetFileName(Path);
+
+        /// <summary>What the tooltip and the search look at.</summary>
+        public string Title => Kind switch
+        {
+            ItemKind.Text => NoteText.Length > 140 ? NoteText[..140] + "…" : NoteText,
+            ItemKind.Link => Url?.AbsoluteUri ?? FileName,
+            _ => FileName
+        };
+
+        public bool Matches(string query) =>
+            FileName.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
+            (Kind == ItemKind.Text && NoteText.Contains(query, StringComparison.CurrentCultureIgnoreCase)) ||
+            (Url != null && Url.AbsoluteUri.Contains(query, StringComparison.CurrentCultureIgnoreCase));
+
+        bool selected;
+        /// <summary>Picked with Ctrl- or Shift-click.</summary>
+        public bool Selected
+        {
+            get => selected;
+            set { if (selected == value) return; selected = value; Raise(); }
+        }
         public double Tilt { get; }
         public bool IsNew { get; set; }
 
@@ -53,6 +83,19 @@ namespace Ampaian
 
         public void LoadThumb()
         {
+            if (IsNote)
+            {
+                // Drawn with WPF, so it has to happen on the UI thread.
+                Application.Current?.Dispatcher.BeginInvoke(() =>
+                {
+                    try
+                    {
+                        Thumb = Kind == ItemKind.Link && Url != null ? Notes.RenderLink(Url) : Notes.RenderText(NoteText);
+                    }
+                    catch (Exception ex) { Log.Write("Could not draw note", ex); }
+                });
+                return;
+            }
             var p = Path;
             Task.Run(() => ImageUtil.LoadThumb(p, 320)).ContinueWith(t =>
             {

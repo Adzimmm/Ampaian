@@ -14,7 +14,7 @@ using Microsoft.Win32;
 
 namespace Ampaian
 {
-    enum HangSource { Clipboard, Folder, File }
+    enum HangSource { Clipboard, Folder, File, Note }
 
     public enum SoundKind { Capture, Lift, Toss, Peg }
 
@@ -27,7 +27,7 @@ namespace Ampaian
         public string ScreenshotsFolder { get; private set; } = "";
         public string HotKeyText => string.IsNullOrWhiteSpace(Settings.HotKey) ? "" : Settings.HotKey;
 
-        public static string Version => "3.0.4";
+        public static string Version => "3.1.0";
 
         Mutex? singleInstance;
         EventWaitHandle? showSignal;
@@ -42,17 +42,25 @@ namespace Ampaian
         sealed record Recent(string Path, HangSource Src, int W, int H, DateTime At);
         readonly List<Recent> recent = new();
 
+        /// <summary>Cards taken down recently, newest last, so they can be hung back.</summary>
+        sealed record TakenDown(string Path, bool Pinned, int Index);
+        readonly List<TakenDown> takenDown = new();
+        public int TakenDownCount => takenDown.Count(t => File.Exists(t.Path));
+
         protected override void OnStartup(StartupEventArgs e)
         {
             base.OnStartup(e);
+            var toHang = FilesFromArgs(e.Args);
             singleInstance = new Mutex(true, @"Local\Ampaian.SingleInstance", out bool first);
             if (!first)
             {
-                // Already running: ask that copy to open its Settings, then leave.
-                try { EventWaitHandle.OpenExisting(@"Local\Ampaian.Show").Set(); } catch { }
+                // Already running: hand it the files from "Send to", or ask it to open Settings.
+                if (toHang.Length > 0) HangInRunningCopy(toHang);
+                else try { EventWaitHandle.OpenExisting(@"Local\Ampaian.Show").Set(); } catch { }
                 Shutdown();
                 return;
             }
+            StartHangListener();
             showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Ampaian.Show");
             var signal = showSignal;
             new Thread(() =>
@@ -78,12 +86,14 @@ namespace Ampaian
                 Items.Add(it);
                 it.LoadThumb();
             }
+            CleanNotes();
             Items.CollectionChanged += (_, _) => Persist();
 
             messages = new MessageWindow();
             clipboard = new ClipboardWatcher(messages);
             clipboard.ImageCopied += OnClipboardImage;
             clipboard.FilesCopied += OnClipboardFiles;
+            clipboard.TextCopied += OnClipboardText;
             hotKey = new HotKey(messages.Handle);
             messages.Message += (msg, _) => { if (msg == Native.WM_HOTKEY) line?.ToggleFromHotKey(); };
 
@@ -106,7 +116,78 @@ namespace Ampaian
             {
                 ShowSettings();
             }
+            if (toHang.Length > 0) Dispatcher.BeginInvoke(() => HangFiles(toHang));
         }
+
+        // ---------- "Send to > Ampaian" ----------
+
+        const string HangPipe = "Ampaian.Hang";
+
+        /// <summary>Files passed on the command line (by the Send to menu, or dropped on the exe).</summary>
+        static string[] FilesFromArgs(string[] args) =>
+            args.Where(a => !a.StartsWith("--")).Where(a => { try { return File.Exists(a); } catch { return false; } })
+                .Select(Path.GetFullPath).ToArray();
+
+        static void HangInRunningCopy(string[] files)
+        {
+            try
+            {
+                using var pipe = new System.IO.Pipes.NamedPipeClientStream(".", HangPipe + "." + Environment.UserName, System.IO.Pipes.PipeDirection.Out);
+                pipe.Connect(3000);
+                using var w = new StreamWriter(pipe, new System.Text.UTF8Encoding(false));
+                foreach (var f in files) w.WriteLine(f);
+            }
+            catch (Exception ex) { Log.Write("Could not reach the running Ampaian", ex); }
+        }
+
+        void StartHangListener()
+        {
+            new Thread(() =>
+            {
+                while (true)
+                {
+                    try
+                    {
+                        using var pipe = new System.IO.Pipes.NamedPipeServerStream(HangPipe + "." + Environment.UserName,
+                            System.IO.Pipes.PipeDirection.In, 1, System.IO.Pipes.PipeTransmissionMode.Byte);
+                        pipe.WaitForConnection();
+                        using var r = new StreamReader(pipe);
+                        var files = new List<string>();
+                        string? line;
+                        while ((line = r.ReadLine()) != null && files.Count < 50)
+                            if (line.Length > 0 && File.Exists(line)) files.Add(line);
+                        if (files.Count > 0) Dispatcher.BeginInvoke(() => HangFiles(files.ToArray()));
+                    }
+                    catch (Exception ex) { Log.Write("Send to listener", ex); Thread.Sleep(1000); }
+                }
+            }) { IsBackground = true, Name = "Ampaian.HangListener" }.Start();
+        }
+
+        /// <summary>Hangs files sent from Explorer: images as they are, text files as notes.</summary>
+        public void HangFiles(string[] files)
+        {
+            foreach (var f in files.Take(30))
+            {
+                if (ImageUtil.IsImage(f))
+                {
+                    var dim = ImageUtil.Dimensions(f);
+                    if (dim != null) Hang(f, HangSource.File, dim.Value.W, dim.Value.H);
+                }
+                else if (Notes.KindOf(f) == ItemKind.Link)
+                {
+                    if (Notes.ReadLink(f) is { } u) HangNote(Notes.SaveLink(u));
+                }
+                else if (IsTextFile(f))
+                {
+                    HangNote(Notes.SaveText(Notes.ReadText(f)));
+                }
+                else Log.Write($"Send to: can't hang {f}");
+            }
+        }
+
+        static bool IsTextFile(string f) =>
+            new[] { ".txt", ".md", ".csv", ".log", ".json", ".xml", ".ini", ".cs", ".js", ".ts", ".py", ".html", ".css" }
+                .Contains(Path.GetExtension(f).ToLowerInvariant());
 
         protected override void OnExit(ExitEventArgs e)
         {
@@ -162,11 +243,18 @@ namespace Ampaian
 
         public void ApplySettings()
         {
-            if (clipboard != null) clipboard.Enabled = Settings.HangCopiedImages;
+            if (clipboard != null)
+            {
+                clipboard.WantImages = Settings.HangCopiedImages;
+                clipboard.WantText = Settings.HangCopiedText;
+                clipboard.WantLinks = Settings.HangCopiedLinks;
+                clipboard.Enabled = Settings.HangsAnyCopy;
+            }
             try { Directory.CreateDirectory(Settings.ImagesDir); }
             catch (Exception ex) { Log.Write("Cannot create image folder", ex); }
             RebuildWatchers();
             line?.ApplySize();
+            TrimLine();
             Settings.Save();
         }
 
@@ -246,7 +334,13 @@ namespace Ampaian
                 }
                 var dim = ImageUtil.Dimensions(final);
                 if (dim == null) return;
-                Dispatcher.BeginInvoke(() => Hang(final, HangSource.Folder, dim.Value.W, dim.Value.H));
+                Dispatcher.BeginInvoke(() =>
+                {
+                    Hang(final, HangSource.Folder, dim.Value.W, dim.Value.H);
+                    // "Copy each screenshot": ready to paste straight away.
+                    if (w.IsScreenshots && Settings.CopyScreenshots && Items.FirstOrDefault(i => ImageUtil.SamePath(i.Path, final)) is { } it)
+                        Copy(new[] { it });
+                });
             });
         }
 
@@ -284,6 +378,45 @@ namespace Ampaian
                 if (dim == null) { Log.Write($"Not a readable image: {f}"); continue; }
                 Hang(f, HangSource.File, dim.Value.W, dim.Value.H);
             }
+        }
+
+        void OnClipboardText(string text)
+        {
+            try
+            {
+                var link = Notes.AsLink(text);
+                // The same thing copied twice in a row: just show it again.
+                var newest = Items.FirstOrDefault();
+                if (newest != null && (link != null ? newest.Url?.AbsoluteUri == link.AbsoluteUri : newest.Kind == ItemKind.Text && newest.NoteText == text))
+                {
+                    if (Settings.ShowOnNew) line?.Reveal(TimeSpan.FromSeconds(2.5));
+                    return;
+                }
+                HangNote(link != null ? Notes.SaveLink(link) : Notes.SaveText(text));
+            }
+            catch (Exception ex) { Log.Write("Failed to hang copied text", ex); }
+        }
+
+        void HangNote(string path)
+        {
+            var item = new LineItem(path) { IsNew = true };
+            Items.Insert(0, item);
+            item.LoadThumb();
+            TrimLine();
+            PlaySound(SoundKind.Capture);
+            if (Settings.ShowOnNew) line?.Reveal(TimeSpan.FromSeconds(3.5));
+        }
+
+        /// <summary>Removes note files that are no longer on the line (left over from earlier runs).</summary>
+        void CleanNotes()
+        {
+            try
+            {
+                if (!Directory.Exists(Settings.NotesDir)) return;
+                foreach (var f in Directory.GetFiles(Settings.NotesDir))
+                    if (!Items.Any(i => ImageUtil.SamePath(i.Path, f))) File.Delete(f);
+            }
+            catch (Exception ex) { Log.Write("Could not tidy notes", ex); }
         }
 
         void PruneRecent()
@@ -330,13 +463,23 @@ namespace Ampaian
 
         void TrimLine()
         {
-            while (Items.Count > Math.Max(1, Settings.MaxItems))
+            while (Items.Count > Math.Clamp(Settings.MaxItems, 1, 100))
             {
                 var last = Items.LastOrDefault(i => !i.Pinned);
                 if (last == null) break;
-                Items.Remove(last);
+                if (Settings.WhenFull == FullAction.RecycleOldest && IsOurs(last))
+                {
+                    Items.Remove(last);
+                    Native.Recycle(last.Path);
+                }
+                else TakeDown(last);
             }
         }
+
+        /// <summary>Files Ampaian made or manages: the image folder, Screenshots and notes.</summary>
+        bool IsOurs(LineItem item) =>
+            ImageUtil.IsInside(item.Path, Settings.ImagesDir) || ImageUtil.IsInside(item.Path, ScreenshotsFolder) ||
+            ImageUtil.IsInside(item.Path, Settings.NotesDir);
 
         // ---------- Actions ----------
 
@@ -352,12 +495,49 @@ namespace Ampaian
             Persist();
         }
 
-        public void TakeDown(LineItem item) => Items.Remove(item);
+        public void TakeDown(LineItem item)
+        {
+            int idx = Items.IndexOf(item);
+            if (idx < 0) return;
+            takenDown.Add(new TakenDown(item.Path, item.Pinned, idx));
+            if (takenDown.Count > 100) takenDown.RemoveAt(0);
+            Items.Remove(item);
+        }
+
+        public void TakeDown(IEnumerable<LineItem> items)
+        {
+            foreach (var it in items.ToList()) TakeDown(it);
+        }
 
         public void TakeDownWhere(Func<LineItem, int, bool> pred)
         {
             var list = Items.Select((it, idx) => (it, idx)).Where(p => !p.it.Pinned && pred(p.it, p.idx)).Select(p => p.it).ToList();
-            foreach (var it in list) Items.Remove(it);
+            // From the right, so each remembered position is still right when hung back in reverse.
+            foreach (var it in Enumerable.Reverse(list)) TakeDown(it);
+        }
+
+        /// <summary>Hangs the most recently taken-down card back where it was.</summary>
+        public bool HangBack()
+        {
+            while (takenDown.Count > 0)
+            {
+                var t = takenDown[^1];
+                takenDown.RemoveAt(takenDown.Count - 1);
+                if (!File.Exists(t.Path) || Items.Any(i => ImageUtil.SamePath(i.Path, t.Path))) continue;
+                var item = new LineItem(t.Path) { Pinned = t.Pinned, IsNew = true };
+                Items.Insert(Math.Clamp(t.Index, 0, Items.Count), item);
+                item.LoadThumb();
+                PlaySound(SoundKind.Peg);
+                line?.Reveal(TimeSpan.FromSeconds(2.5));
+                return true;
+            }
+            return false;
+        }
+
+        public void HangEverythingBack()
+        {
+            int n = 0;
+            while (HangBack() && ++n < 100) { }
         }
 
         public void TakeDownLeft(LineItem item) { int i = Items.IndexOf(item); TakeDownWhere((_, idx) => idx < i); }
@@ -367,12 +547,19 @@ namespace Ampaian
         /// <summary>The ✕ button: Recycle Bin for files in the image/Screenshots folders, otherwise just take it down.</summary>
         public void Discard(LineItem item)
         {
-            Items.Remove(item);
-            if (ImageUtil.IsInside(item.Path, Settings.ImagesDir) || ImageUtil.IsInside(item.Path, ScreenshotsFolder))
+            if (IsOurs(item))
             {
-                Native.Recycle(item.Path);
+                Items.Remove(item);
+                if (item.IsNote) TryDeleteNote(item.Path);
+                else Native.Recycle(item.Path);
                 PlaySound(SoundKind.Toss);
             }
+            else TakeDown(item);
+        }
+
+        static void TryDeleteNote(string path)
+        {
+            try { if (ImageUtil.IsInside(path, Settings.NotesDir)) File.Delete(path); } catch { }
         }
 
         public void Recycle(LineItem item)
@@ -382,7 +569,11 @@ namespace Ampaian
             PlaySound(SoundKind.Toss);
         }
 
-        public void Open(LineItem item) => Shell(item.Path);
+        public void Open(LineItem item)
+        {
+            if (item.Kind == ItemKind.Link && item.Url != null) Shell(item.Url.AbsoluteUri);
+            else Shell(item.Path);
+        }
 
         public void ShowInExplorer(LineItem item)
         {
@@ -390,13 +581,28 @@ namespace Ampaian
             catch (Exception ex) { Log.Write("Explorer failed", ex); }
         }
 
-        public void Copy(LineItem item)
+        public void Copy(LineItem item) => Copy(new[] { item });
+
+        /// <summary>Copies one or more cards: files for pasting in Explorer, plus the image or text itself.</summary>
+        public void Copy(IReadOnlyList<LineItem> items)
         {
+            if (items.Count == 0) return;
             try
             {
                 var data = new DataObject();
-                data.SetFileDropList(new System.Collections.Specialized.StringCollection { item.Path });
-                var img = ImageUtil.LoadFull(item.Path);
+                var drop = new System.Collections.Specialized.StringCollection();
+                foreach (var i in items) drop.Add(i.Path);
+                var item = items[0];
+                if (items.Count == 1 && item.IsNote)
+                {
+                    // A note pastes as its text, a link as its address.
+                    data.SetText(item.Kind == ItemKind.Link ? item.Url?.AbsoluteUri ?? "" : item.NoteText);
+                    clipboard?.IgnoreOwnCopy();
+                    Clipboard.SetDataObject(data, true);
+                    return;
+                }
+                data.SetFileDropList(drop);
+                var img = items.Count == 1 ? ImageUtil.LoadFull(item.Path) : null;
                 if (img != null)
                 {
                     data.SetImage(img);
@@ -411,6 +617,16 @@ namespace Ampaian
                 Clipboard.SetDataObject(data, true);
             }
             catch (Exception ex) { Log.Write("Copy failed", ex); }
+        }
+
+        public void CopyPaths(IReadOnlyList<LineItem> items)
+        {
+            try
+            {
+                clipboard?.IgnoreOwnCopy();
+                Clipboard.SetText(string.Join(Environment.NewLine, items.Select(i => i.Path)));
+            }
+            catch (Exception ex) { Log.Write("Copy path failed", ex); }
         }
 
         public void SaveToDesktop(LineItem item)

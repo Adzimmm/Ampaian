@@ -243,6 +243,8 @@ Section "Ampaian" SecMain
   WriteUninstaller "$INSTDIR\${UNINST_EXE}"
 
   CreateShortCut "$SMPROGRAMS\Ampaian.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\ampaian.ico" 0 SW_SHOWNORMAL "" "Screenshots and copied images, hung on a line"
+  ; Right-click a file > Send to > Hang on Ampaian
+  CreateShortCut "$SENDTO\Hang on Ampaian.lnk" "$INSTDIR\${EXE}" "--hang" "$INSTDIR\ampaian.ico" 0 SW_SHOWNORMAL "" "Hang this on the Ampaian line"
   ${If} $WantDesktop == ${BST_CHECKED}
     CreateShortCut "$DESKTOP\Ampaian.lnk" "$INSTDIR\${EXE}" "" "$INSTDIR\ampaian.ico" 0 SW_SHOWNORMAL "" "Screenshots and copied images, hung on a line"
   ${Else}
@@ -301,6 +303,7 @@ Section "Uninstall"
 
   Delete "$SMPROGRAMS\Ampaian.lnk"
   Delete "$DESKTOP\Ampaian.lnk"
+  Delete "$SENDTO\Hang on Ampaian.lnk"
   DeleteRegValue HKCU "${RUN_KEY}" "Ampaian"
   DeleteRegKey HKCU "${UNINST_KEY}"
 

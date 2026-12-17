@@ -8,6 +8,14 @@ namespace Ampaian
 {
     public enum LineSize { Small, Medium, Large }
 
+    /// <summary>Where resting the pointer on the top edge brings the line down.</summary>
+    public enum HoverArea { WholeEdge, Middle, SmallMiddle, TopLeftCorner, TopRightCorner, Nowhere }
+
+    public enum HoverDelay { Short, Medium, Long, VeryLong }
+
+    /// <summary>What happens to the oldest card when the line is full.</summary>
+    public enum FullAction { LeaveInFolder, RecycleOldest }
+
     public sealed class SavedItem
     {
         public string Path { get; set; } = "";
@@ -18,6 +26,16 @@ namespace Ampaian
     public sealed class Settings
     {
         public bool HangCopiedImages { get; set; } = true;
+        /// <summary>Copied text hangs as a note.</summary>
+        public bool HangCopiedText { get; set; } = false;
+        /// <summary>Copied links hang as a card with their site.</summary>
+        public bool HangCopiedLinks { get; set; } = false;
+        /// <summary>Each new screenshot also goes to the clipboard as it hangs.</summary>
+        public bool CopyScreenshots { get; set; } = false;
+        public HoverArea HoverArea { get; set; } = HoverArea.WholeEdge;
+        public HoverDelay HoverDelay { get; set; } = HoverDelay.Medium;
+        public bool ZoomOnHover { get; set; } = true;
+        public FullAction WhenFull { get; set; } = FullAction.LeaveInFolder;
         public bool WatchScreenshots { get; set; } = true;
         public bool MoveScreenshotsIn { get; set; } = false;
         public List<string> ExtraFolders { get; set; } = new();
@@ -40,6 +58,11 @@ namespace Ampaian
             System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Ampaian");
 
         static Settings? active;
+
+        /// <summary>Copied text and links are kept here as small files.</summary>
+        public static string NotesDir => System.IO.Path.Combine(DataDir, "Notes");
+
+        [JsonIgnore] public bool HangsAnyCopy => HangCopiedImages || HangCopiedText || HangCopiedLinks;
 
         public static string DefaultSaveFolder =>
             System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Ampaian");
@@ -78,6 +101,10 @@ namespace Ampaian
                 }
             }
             catch { }
+
+            // Older versions had a single on/off switch for hovering.
+            if (!s.ShowOnHover && s.HoverArea != HoverArea.Nowhere) { s.HoverArea = HoverArea.Nowhere; s.ShowOnHover = true; }
+            s.MaxItems = Math.Clamp(s.MaxItems, 1, 100);
 
             active = s;
             return s;

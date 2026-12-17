@@ -63,6 +63,12 @@ namespace Ampaian
 
         public event Action<BitmapSource>? ImageCopied;
         public event Action<string[]>? FilesCopied;
+        /// <summary>Copied text (or a link, when WantLinks is on and the text is one address).</summary>
+        public event Action<string>? TextCopied;
+
+        public bool WantImages { get; set; } = true;
+        public bool WantText { get; set; }
+        public bool WantLinks { get; set; }
 
         public ClipboardWatcher(MessageWindow window)
         {
@@ -146,7 +152,7 @@ namespace Ampaian
                     try { hasImage = Clipboard.ContainsImage(); } catch { }
                 }
 
-                if (hasImage)
+                if (hasImage && WantImages)
                 {
                     var img = ReadImage(data, Has);
                     if (img != null)
@@ -159,7 +165,7 @@ namespace Ampaian
                 }
 
                 // Image files copied in File Explorer: hang the files themselves.
-                if (Has(DataFormats.FileDrop) && SafeGet(data, DataFormats.FileDrop) is string[] files)
+                if (WantImages && Has(DataFormats.FileDrop) && SafeGet(data, DataFormats.FileDrop) is string[] files)
                 {
                     var images = Array.FindAll(files, f => ImageUtil.IsImage(f) && File.Exists(f));
                     if (images.Length > 0)
@@ -167,6 +173,19 @@ namespace Ampaian
                         if (images.Length > 10) Array.Resize(ref images, 10);
                         Log.Write($"Clipboard: {images.Length} image file(s)");
                         FilesCopied?.Invoke(images);
+                    }
+                    return;
+                }
+
+                // Text and links. Files copied in Explorer also carry their names as text: ignored above.
+                if ((WantText || WantLinks) && !Has(DataFormats.FileDrop) && (Has(DataFormats.UnicodeText) || Has(DataFormats.Text)) &&
+                    SafeGet(data, DataFormats.UnicodeText) is string text && !string.IsNullOrWhiteSpace(text))
+                {
+                    bool isLink = Notes.AsLink(text) != null;
+                    if (isLink ? WantLinks : WantText)
+                    {
+                        Log.Write(isLink ? "Clipboard: link" : $"Clipboard: text, {text.Length} characters");
+                        TextCopied?.Invoke(text);
                     }
                 }
             }

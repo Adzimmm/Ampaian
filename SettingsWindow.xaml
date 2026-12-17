@@ -419,12 +419,48 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <StackPanel>
+                                    <TextBlock Text="Copied text" Style="{StaticResource RowTitle}"/>
+                                    <TextBlock Text="Text you copy hangs as a note. Nothing is kept from password fields." Style="{StaticResource RowSub}"/>
+                                </StackPanel>
+                                <CheckBox x:Name="HangText" Grid.Column="1" Style="{StaticResource Switch}" Click="Toggle_Click"/>
+                            </Grid>
+                            <Border Style="{StaticResource Divider}"/>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="Copied links" Style="{StaticResource RowTitle}"/>
+                                    <TextBlock Text="A web address you copy hangs as a card with its site." Style="{StaticResource RowSub}"/>
+                                </StackPanel>
+                                <CheckBox x:Name="HangLinks" Grid.Column="1" Style="{StaticResource Switch}" Click="Toggle_Click"/>
+                            </Grid>
+                            <Border Style="{StaticResource Divider}"/>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
                                     <TextBlock Text="Windows screenshots" Style="{StaticResource RowTitle}"/>
                                     <TextBlock x:Name="ScreenshotsPathText" Style="{StaticResource RowSub}"
                                                TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
                                 </StackPanel>
                                 <CheckBox x:Name="WatchScreenshots" Grid.Column="1" Style="{StaticResource Switch}"
                                           Click="Toggle_Click"/>
+                            </Grid>
+                            <Border Style="{StaticResource Divider}"/>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="Copy each screenshot" Style="{StaticResource RowTitle}"/>
+                                    <TextBlock Text="Each new screenshot also goes to the clipboard as it hangs, ready to paste." Style="{StaticResource RowSub}"/>
+                                </StackPanel>
+                                <CheckBox x:Name="CopyScreenshots" Grid.Column="1" Style="{StaticResource Switch}" Click="Toggle_Click"/>
                             </Grid>
                             <Border Style="{StaticResource Divider}"/>
                             <Grid Style="{StaticResource Row}">
@@ -511,12 +547,79 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <StackPanel>
-                                    <TextBlock Text="Show when the pointer rests on the top edge" Style="{StaticResource RowTitle}"/>
-                                    <TextBlock Text="Rest the pointer at the top of your main screen to bring the line down."
-                                               Style="{StaticResource RowSub}"/>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <TextBlock Text="Bring the line down" Style="{StaticResource RowTitle}"/>
+                                    <TextBlock Text="Where resting the pointer on the top edge of the main screen opens the line." Style="{StaticResource RowSub}"/>
                                 </StackPanel>
-                                <CheckBox x:Name="ShowOnHover" Grid.Column="1" Style="{StaticResource Switch}" Click="Toggle_Click"/>
+                                <Button x:Name="HoverAreaBtn" Grid.Column="1" Style="{StaticResource Btn}" Click="HoverArea_Click"
+                                        VerticalAlignment="Center"/>
+                            </Grid>
+                            <Border Style="{StaticResource Divider}"/>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <TextBlock Text="Delay" Style="{StaticResource RowTitle}"/>
+                                    <TextBlock Text="How long the pointer rests there first." Style="{StaticResource RowSub}"/>
+                                </StackPanel>
+                                <Border Grid.Column="1" CornerRadius="9" Background="#FF121216" BorderBrush="#1FFFFFFF"
+                                        BorderThickness="1" Padding="3" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton x:Name="DelayShort" Content="Short" GroupName="delay" Style="{StaticResource Seg}" Click="Delay_Click"/>
+                                        <RadioButton x:Name="DelayMedium" Content="Medium" GroupName="delay" Style="{StaticResource Seg}" Click="Delay_Click"/>
+                                        <RadioButton x:Name="DelayLong" Content="Long" GroupName="delay" Style="{StaticResource Seg}" Click="Delay_Click"/>
+                                        <RadioButton x:Name="DelayVeryLong" Content="Very long" GroupName="delay" Style="{StaticResource Seg}" Click="Delay_Click"/>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                            <Border Style="{StaticResource Divider}"/>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel>
+                                    <TextBlock Text="Zoom on hover" Style="{StaticResource RowTitle}"/>
+                                    <TextBlock Text="The card under the pointer grows so you can see it better." Style="{StaticResource RowSub}"/>
+                                </StackPanel>
+                                <CheckBox x:Name="ZoomOnHover" Grid.Column="1" Style="{StaticResource Switch}" Click="Toggle_Click"/>
+                            </Grid>
+                            <Border Style="{StaticResource Divider}"/>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <TextBlock Text="The line keeps" Style="{StaticResource RowTitle}"/>
+                                    <TextBlock Text="How many cards hang at once, from 1 to 100. Pinned cards always stay." Style="{StaticResource RowSub}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Style="{StaticResource IconBtn}" Width="30" Height="30" Content="&#xE738;"
+                                            Click="MaxLess_Click" ToolTip="Fewer"/>
+                                    <Border CornerRadius="8" Background="#FF121216" BorderBrush="#1FFFFFFF" BorderThickness="1"
+                                            Width="54" Height="30" Margin="6,0">
+                                        <TextBlock x:Name="MaxItemsText" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   FontSize="13" FontWeight="SemiBold"/>
+                                    </Border>
+                                    <Button Style="{StaticResource IconBtn}" Width="30" Height="30" Content="&#xE710;"
+                                            Click="MaxMore_Click" ToolTip="More"/>
+                                </StackPanel>
+                            </Grid>
+                            <Border Style="{StaticResource Divider}"/>
+                            <Grid Style="{StaticResource Row}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                    <TextBlock Text="When the line is full" Style="{StaticResource RowTitle}"/>
+                                    <TextBlock Text="What happens to the oldest card to make room." Style="{StaticResource RowSub}"/>
+                                </StackPanel>
+                                <Button x:Name="WhenFullBtn" Grid.Column="1" Style="{StaticResource Btn}" Click="WhenFull_Click"
+                                        VerticalAlignment="Center"/>
                             </Grid>
                             <Border Style="{StaticResource Divider}"/>
                             <Grid Style="{StaticResource Row}">

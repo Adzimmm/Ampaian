@@ -49,12 +49,32 @@ namespace Ampaian
             menu.Items.Add(Item("Settings…", app.ShowSettings));
             menu.Items.Add(new WF.ToolStripSeparator());
 
-            var hang = Item("Hang copied images", () => { s.HangCopiedImages = !s.HangCopiedImages; app.ApplySettings(); });
-            hang.Checked = s.HangCopiedImages;
-            menu.Items.Add(hang);
+            // Hang what you copy: images, text, links.
+            var copyMenu = new WF.ToolStripMenuItem("Hang what you copy") { Padding = new WF.Padding(6, 5, 6, 5) };
+            copyMenu.DropDown.Renderer = menu.Renderer;
+            copyMenu.DropDown.Font = menu.Font;
+            ((WF.ToolStripDropDownMenu)copyMenu.DropDown).ShowImageMargin = false;
+            void Toggle(string text, Func<bool> get, Action<bool> set)
+            {
+                var mi = Item(text, () => { set(!get()); app.ApplySettings(); });
+                mi.Checked = get();
+                copyMenu.DropDownItems.Add(mi);
+            }
+            Toggle("Images", () => s.HangCopiedImages, v => s.HangCopiedImages = v);
+            Toggle("Text", () => s.HangCopiedText, v => s.HangCopiedText = v);
+            Toggle("Links", () => s.HangCopiedLinks, v => s.HangCopiedLinks = v);
+            copyMenu.Checked = s.HangsAnyCopy;
+            menu.Items.Add(copyMenu);
+
             var down = Item(app.Items.Count == 0 ? "The line is empty" : $"Take everything down ({app.Items.Count})", app.TakeDownAll);
             down.Enabled = app.Items.Count > 0;
             menu.Items.Add(down);
+            int back = app.TakenDownCount;
+            if (back > 0)
+            {
+                menu.Items.Add(Item("Hang back", () => app.HangBack()));
+                if (back > 1) menu.Items.Add(Item($"Hang everything back ({back})", app.HangEverythingBack));
+            }
             menu.Items.Add(Item("Open image folder", () =>
             {
                 System.IO.Directory.CreateDirectory(Settings.ImagesDir);

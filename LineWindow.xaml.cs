@@ -27,6 +27,9 @@ namespace Ampaian
             public required LineItem Item;
             public required ContentPresenter P;
             public readonly RotateTransform Rot = new();
+            public readonly ScaleTransform Zoom = new();
+            public double ZoomV = 1;           // current zoom (1 = normal)
+            public bool Hidden;                // filtered out by the search
             public double X = double.NaN;
             public double Drop, DropV;     // vertical bounce when hung
             public double Theta, Omega;    // pendulum swing (radians)
@@ -55,12 +58,17 @@ namespace Ampaian
         Point dragStart;
         LineItem? dragItem;
         DragGhost? ghost;
+        LineItem? hovered;
+        LineItem? anchor;          // where a Shift-click range starts
+        const double ZoomFactor = 1.28;
 
         public LineWindow()
         {
             InitializeComponent();
             app.Items.CollectionChanged += (_, _) => Sync();
             SourceInitialized += (_, _) => Native.MakeToolWindow(new WindowInteropHelper(this).Handle);
+            // Back from Quick Look: keep the keyboard on the line, so Esc and clicking away still hide it.
+            Preview.Closed += () => { if (shown && sticky) { Activate(); Focus(); } };
             ApplySize();
             Sync();
             timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
@@ -79,7 +87,8 @@ namespace Ampaian
             Width = wa.Width;
             Left = wa.Left;
             Top = wa.Top;
-            Height = RopeTop + TargetSag + 20 + ThumbH + 70;
+            // Room below the cards for the zoom on hover and the search box.
+            Height = RopeTop + TargetSag + 20 + ThumbH * ZoomFactor + 96;
             EmptyHint.Margin = new Thickness(0, RopeTop + TargetSag + 14, 0, 0);
             if (!shown) Slide.Y = -Height;
         }
@@ -93,7 +102,12 @@ namespace Ampaian
             {
                 if (views.ContainsKey(item)) continue;
                 var v = new View { Item = item, P = new ContentPresenter { Content = item, ContentTemplate = template } };
-                v.P.RenderTransform = v.Rot;
+                var tg = new TransformGroup();
+                tg.Children.Add(v.Zoom);
+                tg.Children.Add(v.Rot);
+                v.P.RenderTransform = tg;
+                if (SearchBox.Visibility == Visibility.Visible && SearchText.Text.Length > 0 && !item.Matches(SearchText.Text))
+                    v.Hidden = true;
                 if (item.IsNew)
                 {
                     item.IsNew = false;
@@ -107,6 +121,8 @@ namespace Ampaian
             foreach (var gone in views.Keys.Where(k => !app.Items.Contains(k)).ToList())
             {
                 var v = views[gone];
+                gone.Selected = false;
+                if (hovered == gone) hovered = null;
                 views.Remove(gone);
                 if (v.Lifted) { Stage.Children.Remove(v.P); continue; }
                 // Falls off the line.
@@ -119,6 +135,8 @@ namespace Ampaian
             }
             foreach (var v in views.Values) v.Omega += (Rng.NextDouble() - 0.5) * 0.8;
             EmptyHint.Visibility = app.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            UpdateSelection();
+            if (SearchBox.Visibility == Visibility.Visible) UpdateSearchCount();
             // Last card taken down while the line was opened by hover: let the cards fall, then go up.
             if (app.Items.Count == 0 && shown && !sticky)
             {
@@ -129,7 +147,7 @@ namespace Ampaian
             if (shown) StartRendering();
         }
 
-        IEnumerable<View> OnLine() => app.Items.Where(views.ContainsKey).Select(i => views[i]).Where(v => !v.Lifted);
+        IEnumerable<View> OnLine() => app.Items.Where(views.ContainsKey).Select(i => views[i]).Where(v => !v.Lifted && !v.Hidden);
 
         double RopeY(double x, List<View> hanging)
         {
@@ -212,7 +230,9 @@ namespace Ampaian
             DrawRope(hanging);
 
             bool settled = Math.Abs(sagV) < 0.5 && Math.Abs(TargetSag - sag) < 0.3 && leaving.Count == 0 && ghost == null &&
-                           views.Values.All(v => Math.Abs(v.Omega) < 0.002 && Math.Abs(v.Theta) < 0.002 && Math.Abs(v.Drop) < 0.3 && Math.Abs(v.DropV) < 1);
+                           views.Values.All(v => Math.Abs(v.Omega) < 0.002 && Math.Abs(v.Theta) < 0.002 && Math.Abs(v.Drop) < 0.3 &&
+                                                 Math.Abs(v.DropV) < 1 && Math.Abs(v.ZoomV - ZoomTarget(v)) < 0.002 &&
+                                                 Math.Abs(v.P.Opacity - OpacityTarget(v)) < 0.01);
             if (settled || !shown && !IsVisible) StopRendering();
         }
 
@@ -234,9 +254,19 @@ namespace Ampaian
                 v.Drop *= k;
                 v.DropV *= k;
             }
-            v.P.Opacity += ((v.Lifted ? 0 : 1) - v.P.Opacity) * Math.Min(1, dt * 18);
+            v.P.Opacity += (OpacityTarget(v) - v.P.Opacity) * Math.Min(1, dt * 18);
+            v.P.IsHitTestVisible = !v.Hidden;
+            // Zoom on hover: the card grows from its peg and comes to the front.
+            v.ZoomV += (ZoomTarget(v) - v.ZoomV) * Math.Min(1, dt * 14);
+            v.Zoom.ScaleX = v.Zoom.ScaleY = v.ZoomV;
+            Panel.SetZIndex(v.P, v.ZoomV > 1.01 ? 10 : 0);
             if (!double.IsNaN(v.X)) Place(v, RopeY(v.X, hanging));
         }
+
+        static double OpacityTarget(View v) => v.Lifted || v.Hidden ? 0 : 1;
+
+        double ZoomTarget(View v) =>
+            app.Settings.ZoomOnHover && !dragging && !v.Lifted && !v.Hidden && v.Item == hovered ? ZoomFactor : 1;
 
         void Place(View v, double ropeY)
         {
@@ -244,6 +274,8 @@ namespace Ampaian
             double slope = (RopeY(v.X + 4, new List<View>()) - RopeY(v.X - 4, new List<View>())) / 8;
             v.Rot.CenterX = cw / 2;
             v.Rot.CenterY = PegY;
+            v.Zoom.CenterX = cw / 2;
+            v.Zoom.CenterY = PegY;
             v.Rot.Angle = Math.Atan(slope) * 180 / Math.PI * 0.7 + v.Item.Tilt + v.Theta * 180 / Math.PI;
             Canvas.SetLeft(v.P, v.X - cw / 2);
             Canvas.SetTop(v.P, ropeY - PegY + v.Drop);
@@ -295,6 +327,8 @@ namespace Ampaian
             var a = new DoubleAnimation(Slide.Y, -Height, TimeSpan.FromMilliseconds(240)) { EasingFunction = new BackEase { EasingMode = EasingMode.EaseIn, Amplitude = 0.3 } };
             a.Completed += (_, _) => { if (!shown) { Hide(); StopRendering(); } };
             Slide.BeginAnimation(TranslateTransform.YProperty, a);
+            CloseSearch();
+            ClearSelection();
         }
 
         public void ToggleFromHotKey()
@@ -331,10 +365,9 @@ namespace Ampaian
             // One reveal per visit: the pointer must leave the top edge before it can trigger again.
             if (p.Y > r.Top + 60) hoverArmed = true;
             // Nothing hanging: hovering the top edge does nothing (shortcut and tray still open it).
-            if (!app.Settings.ShowOnHover || !hoverArmed || app.Items.Count == 0) return;
-            // Rest the pointer on the top edge of the main screen (away from the corners,
-            // where maximised windows keep their window buttons).
-            bool atEdge = p.Y <= r.Top + 2 && p.X >= r.Left + 80 && p.X <= r.Right - 160;
+            var area = app.Settings.HoverArea;
+            if (area == HoverArea.Nowhere || !hoverArmed || app.Items.Count == 0) return;
+            bool atEdge = p.Y <= r.Top + 2 && InHoverArea(area, p.X, r.Left, r.Right);
             if (!atEdge) { dwellStart = DateTime.MinValue; return; }
             if (dwellStart == DateTime.MinValue || Math.Abs(p.X - dwellPoint.X) > 40)
             {
@@ -342,12 +375,36 @@ namespace Ampaian
                 dwellPoint = p;
                 return;
             }
-            if (now - dwellStart >= TimeSpan.FromMilliseconds(280))
+            if (now - dwellStart >= HoverWait)
             {
                 dwellStart = DateTime.MinValue;
                 hoverArmed = false;
                 Reveal(TimeSpan.FromSeconds(0.6));
             }
+        }
+
+        TimeSpan HoverWait => TimeSpan.FromMilliseconds(app.Settings.HoverDelay switch
+        {
+            HoverDelay.Short => 120,
+            HoverDelay.Long => 650,
+            HoverDelay.VeryLong => 1100,
+            _ => 300
+        });
+
+        /// <summary>Which part of the top edge brings the line down (screen pixels).</summary>
+        public static bool InHoverArea(HoverArea area, int x, int left, int right)
+        {
+            double w = right - left, mid = left + w / 2;
+            return area switch
+            {
+                // Away from the corners, where maximised windows keep their window buttons.
+                HoverArea.WholeEdge => x >= left + 80 && x <= right - 160,
+                HoverArea.Middle => Math.Abs(x - mid) <= w * 0.25,
+                HoverArea.SmallMiddle => Math.Abs(x - mid) <= Math.Max(60, w * 0.08),
+                HoverArea.TopLeftCorner => x <= left + 24,
+                HoverArea.TopRightCorner => x >= right - 25,
+                _ => false
+            };
         }
 
         /// <summary>Is the pointer (in screen pixels) inside the line window's area?</summary>
@@ -359,14 +416,141 @@ namespace Ampaian
             return p.X >= tl.X && p.X <= br.X && p.Y >= tl.Y && p.Y <= br.Y;
         }
 
+        // ---------- Keyboard ----------
+
+        /// <summary>The cards a command acts on: the selection if the card is part of it, otherwise just the card.</summary>
+        List<LineItem> Targets(LineItem? item)
+        {
+            var sel = app.Items.Where(i => i.Selected).ToList();
+            if (item == null) return sel;
+            return item.Selected && sel.Count > 1 ? sel : new List<LineItem> { item };
+        }
+
+        LineItem? Focused => hovered ?? app.Items.FirstOrDefault(i => i.Selected);
+
         void Window_KeyDown(object sender, KeyEventArgs e)
         {
-            if (e.Key == Key.Escape) Conceal();
+            bool ctrl = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
+            bool typing = SearchText.IsKeyboardFocused;
+            switch (e.Key)
+            {
+                case Key.Escape:
+                    if (SearchBox.Visibility == Visibility.Visible) CloseSearch();
+                    else if (app.Items.Any(i => i.Selected)) ClearSelection();
+                    else Conceal();
+                    break;
+                case Key.F when ctrl:
+                    OpenSearch("");
+                    break;
+                case Key.Z when ctrl && !typing:
+                    app.HangBack();
+                    break;
+                case Key.A when ctrl && !typing:
+                    foreach (var i in app.Items) i.Selected = !views.TryGetValue(i, out var v) || !v.Hidden;
+                    UpdateSelection();
+                    break;
+                case Key.C when ctrl && !typing:
+                    if (Targets(Focused) is { Count: > 0 } c) app.Copy(c);
+                    break;
+                case Key.Space when !typing:
+                    if (Focused is { } f) Preview.Show(f);
+                    break;
+                case Key.Enter when !typing:
+                    if (Focused is { } o) app.Open(o);
+                    break;
+                case Key.Delete when !typing:
+                    app.TakeDown(Targets(Focused).Where(i => !i.Pinned));
+                    break;
+                default:
+                    return;
+            }
+            e.Handled = true;
         }
+
+        void Window_TextInput(object sender, TextCompositionEventArgs e)
+        {
+            // Just start typing to search the line.
+            if (SearchText.IsKeyboardFocused || string.IsNullOrWhiteSpace(e.Text) || char.IsControl(e.Text[0])) return;
+            if (Keyboard.Modifiers.HasFlag(ModifierKeys.Control) || Keyboard.Modifiers.HasFlag(ModifierKeys.Alt)) return;
+            OpenSearch(e.Text);
+            e.Handled = true;
+        }
+
+        // ---------- Search ----------
+
+        void OpenSearch(string start)
+        {
+            if (app.Items.Count == 0) return;
+            sticky = true;           // stay down while searching
+            SearchBox.Visibility = Visibility.Visible;
+            if (start.Length > 0) SearchText.Text = start;
+            SearchText.CaretIndex = SearchText.Text.Length;
+            Activate();
+            SearchText.Focus();
+            Keyboard.Focus(SearchText);
+            ApplySearch();
+        }
+
+        void CloseSearch()
+        {
+            if (SearchBox.Visibility != Visibility.Visible) return;
+            SearchBox.Visibility = Visibility.Collapsed;
+            SearchText.Text = "";
+            ApplySearch();
+            Focus();
+        }
+
+        void Search_Changed(object sender, TextChangedEventArgs e) => ApplySearch();
+
+        void Search_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Escape) { CloseSearch(); e.Handled = true; }
+            else if (e.Key == Key.Enter)
+            {
+                // Enter previews the first match.
+                var first = app.Items.FirstOrDefault(i => views.TryGetValue(i, out var v) && !v.Hidden);
+                if (first != null) Preview.Show(first);
+                e.Handled = true;
+            }
+        }
+
+        void ApplySearch()
+        {
+            var q = SearchBox.Visibility == Visibility.Visible ? SearchText.Text.Trim() : "";
+            SearchPlaceholder.Visibility = SearchText.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            foreach (var v in views.Values) v.Hidden = q.Length > 0 && !v.Item.Matches(q);
+            scroll = 0;
+            UpdateSearchCount();
+            StartRendering();
+        }
+
+        void UpdateSearchCount()
+        {
+            int shownCount = views.Values.Count(v => !v.Hidden);
+            SearchCount.Text = SearchText.Text.Trim().Length == 0 ? "" : $"{shownCount} of {app.Items.Count}";
+        }
+
+        // ---------- Selection ----------
+
+        void ClearSelection()
+        {
+            foreach (var i in app.Items) i.Selected = false;
+            anchor = null;
+            UpdateSelection();
+        }
+
+        void UpdateSelection()
+        {
+            int n = app.Items.Count(i => i.Selected);
+            SelectionPill.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed;
+            SelectionText.Text = n == 1 ? "1 selected" : $"{n} selected · drag them together or right-click";
+        }
+
+        void SelectionPill_Click(object sender, MouseButtonEventArgs e) => ClearSelection();
 
         void Window_Deactivated(object? sender, EventArgs e)
         {
-            if (sticky && !dragging && !menuOpen) Conceal();
+            if (sticky && !dragging && !menuOpen && !Preview.IsOpen) Conceal();
         }
 
         void Window_Wheel(object sender, MouseWheelEventArgs e)
@@ -382,11 +566,18 @@ namespace Ampaian
 
         void Item_MouseEnter(object sender, MouseEventArgs e)
         {
-            if (ItemOf(sender) is { } item && views.TryGetValue(item, out var v))
+            if (ItemOf(sender) is { } item && views.ContainsKey(item))
             {
-                // No nudge on hover: just let the card come to rest.
+                // No nudge on hover: the card comes to rest (and zooms, if that is on).
+                hovered = item;
                 StartRendering();
             }
+        }
+
+        void Item_MouseLeave(object sender, MouseEventArgs e)
+        {
+            if (ItemOf(sender) is { } item && hovered == item) hovered = null;
+            StartRendering();
         }
 
         static bool FromButton(object source)
@@ -406,6 +597,26 @@ namespace Ampaian
             var item = ItemOf(sender);
             if (item == null) return;
             if (e.ClickCount == 2) { app.Open(item); dragItem = null; return; }
+            var mods = Keyboard.Modifiers;
+            if (mods.HasFlag(ModifierKeys.Shift) && anchor != null && app.Items.Contains(anchor))
+            {
+                // Shift-click: everything between the last clicked card and this one.
+                int a = app.Items.IndexOf(anchor), b = app.Items.IndexOf(item);
+                for (int i = Math.Min(a, b); i <= Math.Max(a, b); i++)
+                    if (!views.TryGetValue(app.Items[i], out var v) || !v.Hidden) app.Items[i].Selected = true;
+                UpdateSelection();
+            }
+            else if (mods.HasFlag(ModifierKeys.Control) || mods.HasFlag(ModifierKeys.Shift))
+            {
+                item.Selected = !item.Selected;
+                anchor = item;
+                UpdateSelection();
+            }
+            else if (!item.Selected)
+            {
+                ClearSelection();
+                anchor = item;
+            }
             dragStart = e.GetPosition(this);
             dragItem = item;
         }
@@ -435,9 +646,12 @@ namespace Ampaian
             dragItem = null;
             if (!views.TryGetValue(item, out var view)) return;
 
+            // Dragging a selected card takes the whole selection along.
+            var group = Targets(item).Where(views.ContainsKey).ToList();
             // A pinned card stays on the line and you drag a copy of it.
             // Any other card comes off the line: the cord springs up, neighbours close the gap and swing.
             bool pinned = item.Pinned;
+            bool anyPinned = group.Any(i => i.Pinned);
             dragging = true;
             var home = PointToScreenDip(view);
             if (pinned)
@@ -445,12 +659,12 @@ namespace Ampaian
                 view.Omega += 1.6;
                 view.Drop = -6;
             }
-            else
+            foreach (var gi in group.Where(i => !i.Pinned))
             {
-                view.Lifted = true;
-                sagV -= 70;
-                foreach (var o in views.Values) if (o != view) o.Omega += (Rng.NextDouble() - 0.5) * 1.4;
+                views[gi].Lifted = true;
+                sagV -= 70.0 / Math.Max(1, group.Count) + 10;
             }
+            foreach (var o in views.Values) if (!o.Lifted && o != view) o.Omega += (Rng.NextDouble() - 0.5) * 1.4;
             app.PlaySound(SoundKind.Lift);
             ghost = new DragGhost(item.Thumb, item.DisplayWidth, item.DisplayHeight);
             var c = CursorDip();
@@ -463,9 +677,12 @@ namespace Ampaian
             DragDropEffects result = DragDropEffects.None;
             try
             {
-                var data = new DataObject(DataFormats.FileDrop, new[] { item.Path });
+                var data = new DataObject(DataFormats.FileDrop, group.Select(i => i.Path).ToArray());
+                // A note can also be dropped into a text box or a browser as its text or address.
+                if (group.Count == 1 && item.Kind == ItemKind.Text) data.SetText(item.NoteText);
+                else if (group.Count == 1 && item.Kind == ItemKind.Link && item.Url != null) data.SetText(item.Url.AbsoluteUri);
                 // Pinned: copy only, so File Explorer can never move the file away.
-                var allowed = pinned ? DragDropEffects.Copy : DragDropEffects.Copy | DragDropEffects.Move;
+                var allowed = anyPinned ? DragDropEffects.Copy : DragDropEffects.Copy | DragDropEffects.Move;
                 result = DragDrop.DoDragDrop(src, data, allowed);
             }
             catch (Exception ex) { Log.Write("Drag failed", ex); }
@@ -477,38 +694,34 @@ namespace Ampaian
 
             var g = ghost;
             ghost = null;
-            bool moved = !System.IO.File.Exists(item.Path);
+            bool moved = group.Any(i => !System.IO.File.Exists(i.Path));
             bool delivered = result != DragDropEffects.None || moved;
+            var lifted = group.Where(i => views.TryGetValue(i, out var lv) && lv.Lifted).ToList();
 
-            if (pinned && !moved)
+            if (delivered)
             {
-                if (delivered)
-                {
-                    g.Deliver();
-                    view.Omega -= 1.2;          // the original gives a little wave
-                }
-                else
-                {
-                    g.ReturnTo(home.X, home.Y, () => { view.Omega += 0.8; StartRendering(); });
-                }
-            }
-            else if (delivered)
-            {
-                // Delivered: the card flies into the drop target and leaves the line.
+                // Delivered: the card flies into the drop target; unpinned cards leave the line,
+                // pinned ones stay (you dragged a copy) and give a little wave.
                 g.Deliver();
-                app.TakeDown(item);
+                foreach (var gi in group.Where(i => i.Pinned && views.ContainsKey(i))) views[gi].Omega -= 1.2;
+                app.TakeDown(lifted);
+                if (group.Count > 1) ClearSelection();
             }
             else
             {
                 // Cancelled: fly back and re-hang.
                 g.ReturnTo(home.X, home.Y, () =>
                 {
-                    view.Lifted = false;
-                    view.P.Opacity = 1;
-                    view.Drop = -10;
-                    view.Omega += 2.2;
-                    sagV += 80;
-                    app.PlaySound(SoundKind.Peg);
+                    foreach (var gi in lifted)
+                    {
+                        if (!views.TryGetValue(gi, out var lv)) continue;
+                        lv.Lifted = false;
+                        lv.P.Opacity = 1;
+                        lv.Drop = -10;
+                        lv.Omega += 2.2;
+                    }
+                    if (pinned) view.Omega += 0.8;
+                    if (lifted.Count > 0) { sagV += 80; app.PlaySound(SoundKind.Peg); }
                     StartRendering();
                 });
             }
@@ -535,6 +748,9 @@ namespace Ampaian
         void Item_RightClick(object sender, MouseButtonEventArgs e)
         {
             if (ItemOf(sender) is not { } item) return;
+            var targets = Targets(item);
+            int n = targets.Count;
+            string count = n > 1 ? $" ({n})" : "";
             var cm = new ContextMenu { PlacementTarget = (UIElement)sender };
             void Add(string text, Action act, bool enabled = true)
             {
@@ -543,18 +759,34 @@ namespace Ampaian
                 cm.Items.Add(mi);
             }
             int idx = app.Items.IndexOf(item);
-            Add("Open", () => app.Open(item));
-            Add("Copy", () => app.Copy(item));
-            Add("Show in File Explorer", () => app.ShowInExplorer(item));
-            Add("Save to Desktop", () => app.SaveToDesktop(item));
+            if (n == 1)
+            {
+                Add("Quick Look", () => Preview.Show(item));
+                Add(item.Kind == ItemKind.Link ? "Open Link" : "Open", () => app.Open(item));
+            }
+            Add("Copy" + count, () => app.Copy(targets));
+            Add(n > 1 ? "Copy Paths" : "Copy Path", () => app.CopyPaths(targets));
+            if (n == 1)
+            {
+                Add("Show in File Explorer", () => app.ShowInExplorer(item));
+                Add("Save to Desktop", () => app.SaveToDesktop(item));
+            }
             cm.Items.Add(new Separator());
-            Add(item.Pinned ? "Unpin" : "Keep on line", () => app.TogglePin(item));
-            Add("Take down", () => app.TakeDown(item));
+            bool allPinned = targets.All(i => i.Pinned);
+            Add(allPinned ? "Unpin" + count : "Keep on line" + count, () =>
+            {
+                foreach (var t in targets) if (t.Pinned == allPinned) app.TogglePin(t);
+            });
+            Add("Take down" + count, () => app.TakeDown(targets.Where(i => !i.Pinned)), targets.Any(i => !i.Pinned));
             Add("Take down everything to the left", () => app.TakeDownLeft(item), idx > 0);
             Add("Take down everything to the right", () => app.TakeDownRight(item), idx < app.Items.Count - 1);
             Add("Take everything down", app.TakeDownAll);
+            if (app.TakenDownCount > 0) Add("Hang back", () => app.HangBack());
             cm.Items.Add(new Separator());
-            Add("Move to Recycle Bin", () => app.Recycle(item));
+            Add((targets.All(i => i.IsNote) ? "Discard" : "Move to Recycle Bin") + count, () =>
+            {
+                foreach (var t in targets) { if (t.IsNote) app.Discard(t); else app.Recycle(t); }
+            });
             cm.Opened += (_, _) => menuOpen = true;
             cm.Closed += (_, _) => menuOpen = false;
             cm.IsOpen = true;
