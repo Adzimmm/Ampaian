@@ -38,6 +38,52 @@ namespace Ampaian
         public static extern bool GetCursorPos(out POINT p);
 
         [DllImport("user32.dll")]
+        static extern IntPtr WindowFromPoint(POINT p);
+
+        [DllImport("user32.dll")]
+        static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern int GetClassNameW(IntPtr hwnd, System.Text.StringBuilder name, int max);
+
+        /// <summary>
+        /// The folder the pointer is over: the desktop, or the one an Explorer window shows.
+        /// Null for anything else, or when an Explorer window has several tabs open on different folders.
+        /// </summary>
+        public static string? FolderUnderCursor()
+        {
+            try
+            {
+                if (!GetCursorPos(out var p)) return null;
+                var root = GetAncestor(WindowFromPoint(p), 2); // GA_ROOT
+                var name = new System.Text.StringBuilder(64);
+                GetClassNameW(root, name, name.Capacity);
+                var cls = name.ToString();
+                if (cls is "Progman" or "WorkerW")
+                    return Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                if (cls != "CabinetWClass") return null;
+
+                var type = Type.GetTypeFromProgID("Shell.Application");
+                if (type == null) return null;
+                dynamic shell = Activator.CreateInstance(type)!;
+                dynamic windows = shell.Windows();
+                string? found = null;
+                for (int i = 0; i < (int)windows.Count; i++)
+                {
+                    object? win = windows.Item(i);
+                    if (win == null) continue;
+                    dynamic w = win;
+                    if (Convert.ToInt64((object)w.HWND) != root.ToInt64()) continue;
+                    string path = w.Document.Folder.Self.Path;
+                    if (found != null && !string.Equals(found, path, StringComparison.OrdinalIgnoreCase)) return null;
+                    found = path;
+                }
+                return found != null && System.IO.Directory.Exists(found) ? found : null;
+            }
+            catch (Exception ex) { Log.Write("Finding the folder under the pointer failed", ex); return null; }
+        }
+
+        [DllImport("user32.dll")]
         public static extern bool DestroyIcon(IntPtr hIcon);
 
         [DllImport("user32.dll")]

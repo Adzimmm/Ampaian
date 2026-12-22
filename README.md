@@ -31,6 +31,7 @@ Your browser may also say the file isn't commonly downloaded: choose **Keep**.
 | Hang text or a link | Turn on **Copied text** / **Copied links** in Settings (or tray → Hang what you copy), then copy it |
 | Hang any file | Right-click it in File Explorer → **Send to → Hang on Ampaian** (installed version) |
 | Use a card | Drag it anywhere: the card comes off the line and follows the pointer (a pinned card stays and you drag a copy) |
+| Use a note or link | Drag it into any text box or search bar to type it there, or onto the desktop or a folder to save it as a file |
 | Pick several | Ctrl-click or Shift-click cards, then drag them together or right-click. `Ctrl+A` picks all |
 | Search | Open the line with the shortcut and just start typing (or `Ctrl+F`) |
 | Look closer | Hover a card (it zooms), press `Space` or right-click → Quick Look. Actual Size shows every pixel |

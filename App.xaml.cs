@@ -27,7 +27,7 @@ namespace Ampaian
         public string ScreenshotsFolder { get; private set; } = "";
         public string HotKeyText => string.IsNullOrWhiteSpace(Settings.HotKey) ? "" : Settings.HotKey;
 
-        public static string Version => "3.1.0";
+        public static string Version => "3.1.1";
 
         Mutex? singleInstance;
         EventWaitHandle? showSignal;
@@ -629,15 +629,18 @@ namespace Ampaian
             catch (Exception ex) { Log.Write("Copy path failed", ex); }
         }
 
-        public void SaveToDesktop(LineItem item)
+        public void SaveToDesktop(LineItem item) =>
+            SaveTo(item, Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
+
+        public bool SaveTo(LineItem item, string folder)
         {
             try
             {
-                var desk = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-                var dest = ImageUtil.UniquePath(desk, Path.GetFileNameWithoutExtension(item.Path), Path.GetExtension(item.Path));
+                var dest = ImageUtil.UniquePath(folder, Path.GetFileNameWithoutExtension(item.Path), Path.GetExtension(item.Path));
                 File.Copy(item.Path, dest);
+                return true;
             }
-            catch (Exception ex) { Log.Write("Save to Desktop failed", ex); }
+            catch (Exception ex) { Log.Write("Save to folder failed", ex); return false; }
         }
 
         public void ForgetIfMissing(LineItem item)

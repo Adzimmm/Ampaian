@@ -675,20 +675,36 @@ namespace Ampaian
             GiveFeedbackEventHandler feedback = (_, _) => UpdateGhost();
             src.GiveFeedback += feedback;
             DragDropEffects result = DragDropEffects.None;
+            // Notes travel as plain text only. If a file came along, browsers would take the drop as a
+            // file upload (Google opens its image search) instead of typing the text into the box.
+            var text = group.All(i => i.IsNote)
+                ? string.Join(Environment.NewLine, group.Select(i => i.PlainText).Where(t => t.Length > 0)) : "";
+            bool escaped = false;
+            QueryContinueDragEventHandler watchEscape = (_, q) => escaped |= q.EscapePressed;
+            src.QueryContinueDrag += watchEscape;
             try
             {
-                var data = new DataObject(DataFormats.FileDrop, group.Select(i => i.Path).ToArray());
-                // A note can also be dropped into a text box or a browser as its text or address.
-                if (group.Count == 1 && item.Kind == ItemKind.Text) data.SetText(item.NoteText);
-                else if (group.Count == 1 && item.Kind == ItemKind.Link && item.Url != null) data.SetText(item.Url.AbsoluteUri);
+                var data = new DataObject();
+                if (text.Length > 0) data.SetText(text);
+                else data.SetData(DataFormats.FileDrop, group.Select(i => i.Path).ToArray());
                 // Pinned: copy only, so File Explorer can never move the file away.
-                var allowed = anyPinned ? DragDropEffects.Copy : DragDropEffects.Copy | DragDropEffects.Move;
+                var allowed = text.Length > 0 ? DragDropEffects.Copy | DragDropEffects.Link
+                    : anyPinned ? DragDropEffects.Copy : DragDropEffects.Copy | DragDropEffects.Move;
                 result = DragDrop.DoDragDrop(src, data, allowed);
+
+                // The desktop and File Explorer don't take plain text, so put the note's file there ourselves.
+                if (text.Length > 0 && result == DragDropEffects.None && !escaped && Native.FolderUnderCursor() is { } folder)
+                {
+                    int saved = 0;
+                    foreach (var gi in group) if (app.SaveTo(gi, folder)) saved++;
+                    if (saved == group.Count) result = DragDropEffects.Copy;
+                }
             }
             catch (Exception ex) { Log.Write("Drag failed", ex); }
             finally
             {
                 src.GiveFeedback -= feedback;
+                src.QueryContinueDrag -= watchEscape;
                 dragging = false;
             }
 

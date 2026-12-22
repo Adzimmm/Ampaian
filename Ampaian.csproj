@@ -9,7 +9,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <AssemblyName>Ampaian</AssemblyName>
     <RootNamespace>Ampaian</RootNamespace>
-    <Version>3.1.0</Version>
+    <Version>3.1.1</Version>
     <Product>Ampaian</Product>
     <Company>Adzim</Company>
     <Authors>Adzim</Authors>

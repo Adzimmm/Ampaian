@@ -27,6 +27,8 @@ namespace Ampaian
         public string Path { get; }
         public ItemKind Kind { get; }
         public bool IsNote => Kind != ItemKind.Image;
+        /// <summary>What a note is when dropped or pasted: its text, or a link's address.</summary>
+        public string PlainText => Kind == ItemKind.Link ? Url?.AbsoluteUri ?? "" : NoteText;
         /// <summary>The copied text, for text notes.</summary>
         public string NoteText { get; } = "";
         /// <summary>The address, for links.</summary>
